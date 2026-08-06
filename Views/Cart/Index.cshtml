@@ -1,0 +1,56 @@
+@model ShopDemo.Models.Cart
+@{
+    ViewData["Title"] = "Cart";
+}
+
+<h1>Your cart</h1>
+
+@if (!Model.Items.Any())
+{
+    <p>Your cart is empty.</p>
+    <a asp-page="/Products" class="btn btn-primary">Browse products</a>
+}
+else
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Product</th>
+                <th class="text-end">Unit price</th>
+                <th class="text-end">Qty</th>
+                <th class="text-end">Line total</th>
+                <th class="text-end"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>@item.Name</td>
+                    <td class="text-end">@item.UnitPrice.ToString("C")</td>
+                    <td class="text-end">@item.Quantity</td>
+                    <td class="text-end">@item.LineTotal.ToString("C")</td>
+                    <td class="text-end">
+                        <form method="post" asp-controller="Cart" asp-action="Remove" asp-route-id="@item.ProductId" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="2">Total (@Model.TotalQuantity items)</th>
+                <th class="text-end" colspan="2">@Model.Total.ToString("C")</th>
+                <th></th>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div class="d-flex gap-2">
+        <a asp-page="/Products" class="btn btn-secondary">Continue shopping</a>
+        <form method="post" asp-controller="Cart" asp-action="Clear">
+            <button type="submit" class="btn btn-outline-danger">Clear cart</button>
+        </form>
+    </div>
+}

@@ -1,0 +1,56 @@
+@page
+@model shop_demo.Pages.ProductsModel
+@{
+    ViewData["Title"] = "Products";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Products</h1>
+    <a asp-page="/Products/Create" class="btn btn-primary">New product</a>
+</div>
+
+@if (!Model.Products.Any())
+{
+    <p>No products available.</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Category</th>
+                <th class="text-end">Price</th>
+                <th class="text-end">In Stock</th>
+                <th class="text-end"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var product in Model.Products)
+            {
+                <tr>
+                    <td>@product.Name</td>
+                    <td>@product.Category?.Name</td>
+                    <td class="text-end">@product.Price.ToString("C")</td>
+                    <td class="text-end">
+                        @if (product.StockQty > 0)
+                        {
+                            @product.StockQty
+                        }
+                        else
+                        {
+                            <span class="badge bg-danger">Out of stock</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <form method="post" asp-controller="Cart" asp-action="Add" asp-route-id="@product.Id" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-success" disabled="@(product.StockQty == 0)">Add to cart</button>
+                        </form>
+                        <a asp-page="/Products/Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                        <a asp-page="/Products/Delete" asp-route-id="@product.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
