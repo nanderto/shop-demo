@@ -13,6 +13,7 @@ namespace ShopDemo.Data
         public DbSet<Category> Categories => Set<Category>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+        public DbSet<Customer> Customers => Set<Customer>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -24,6 +25,21 @@ namespace ShopDemo.Data
                 .HasOne(p => p.Category)
                 .WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Addresses are owned by the customer — their own table, but no
+            // independent identity; deleting the customer deletes them.
+            b.Entity<Customer>().OwnsMany(c => c.Addresses, a =>
+            {
+                a.ToTable("CustomerAddresses");
+                a.Property(x => x.Type).HasConversion<string>();   // "Delivery"/"Billing" in the db, not 0/1
+            });
+
+            // Deleting a customer shouldn't wipe their order history
+            b.Entity<Order>()
+                .HasOne(o => o.Customer)
+                .WithMany(c => c.Orders)
+                .HasForeignKey(o => o.CustomerId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // Deleting a product shouldn't break historical order lines

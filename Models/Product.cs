@@ -41,6 +41,9 @@ namespace ShopDemo.Models
         public string CustomerName { get; set; } = "";
         public DateTime OrderedAt { get; set; } = DateTime.UtcNow;
 
+        public int? CustomerId { get; set; }
+        public Customer? Customer { get; set; }
+
         public ICollection<OrderLine> Lines { get; set; } = new List<OrderLine>();
     }
 

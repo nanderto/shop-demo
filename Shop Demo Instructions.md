@@ -186,3 +186,87 @@ public void AddItem_SameProductTwice_IncrementsQuantity()
 ```bash
 dotnet test
 ```
+20) Add a customer (Models/Customer.cs). Same style as Product — data annotations for validation.
+```csharp
+public class Customer
+{
+    public int Id { get; set; }
+
+    [Required]
+    [StringLength(100)]
+    public string Name { get; set; } = string.Empty;
+
+    [Required]
+    [EmailAddress]
+    [StringLength(200)]
+    public string Email { get; set; } = string.Empty;
+
+    public ICollection<Order> Orders { get; set; } = new List<Order>();
+}
+```
+21) Link orders to the customer. The FK is nullable so old orders (and guest checkout) still work — keep CustomerName as it was.
+```csharp
+public int? CustomerId { get; set; }
+public Customer? Customer { get; set; }
+```
+22) Give the customer addresses — a collection, not two fixed properties, so a customer can have several saved addresses (home, work, ...). A Type enum says what each one is for.
+```csharp
+public enum AddressType { Delivery, Billing }
+
+public class Address
+{
+    public AddressType Type { get; set; }
+    public string Line1 { get; set; } = string.Empty;
+    public string? Line2 { get; set; }
+    public string City { get; set; } = string.Empty;
+    public string Postcode { get; set; } = string.Empty;
+    public string Country { get; set; } = string.Empty;
+}
+```
+then on the customer
+```csharp
+public ICollection<Address> Addresses { get; set; } = new List<Address>();
+```
+23) Wire it into the DbContext. DbSet for the customer, OwnsMany for the addresses — owned means the address has no identity of its own, no DbSet, and it can't outlive its customer. EF puts them in their own table keyed back to the customer. Restrict on the order FK — deleting a customer shouldn't wipe their order history.
+```csharp
+public DbSet<Customer> Customers => Set<Customer>();
+```
+```csharp
+b.Entity<Customer>().OwnsMany(c => c.Addresses, a =>
+{
+    a.ToTable("CustomerAddresses");
+    a.Property(x => x.Type).HasConversion<string>();   // "Delivery"/"Billing" in the db, not 0/1
+});
+
+b.Entity<Order>()
+    .HasOne(o => o.Customer)
+    .WithMany(c => c.Orders)
+    .HasForeignKey(o => o.CustomerId)
+    .OnDelete(DeleteBehavior.Restrict);
+```
+24) EnsureCreated only builds the schema when the db file doesn't exist — it won't add the new table/columns to an existing one. On SQLite just delete shop.db and run again, it reseeds itself.
+```bash
+rm shop.db
+dotnet run
+```
+25) On SQL Server you can't just drop the database every time you add a model — that's what migrations are for. One-off setup: the ef tool and the Design package.
+```bash
+dotnet tool install --global dotnet-ef
+dotnet add package Microsoft.EntityFrameworkCore.Design
+```
+26) Migrations and EnsureCreated don't mix — EnsureCreated builds the schema with no migration history, so migrations refuse to run on top of it. Swap it in program.cs:
+```csharp
+db.Database.Migrate();   // was db.Database.EnsureCreated();
+```
+27) Now every time you add or change a model: add a migration (a C# file describing the schema change), look it over, apply it.
+```bash
+dotnet ef migrations add AddCustomerAndAddresses
+dotnet ef database update
+```
+the migration is code, so it goes in source control — the next dev (and the deploy pipeline) runs the same `database update` and gets the same schema. If you got it wrong before applying, `dotnet ef migrations remove` and go again.
+28) If the database already exists (it was built with EnsureCreated and has data you want to keep), baseline it first: generate the initial migration, then tell EF it's already applied so it doesn't try to create tables that are already there.
+```bash
+dotnet ef migrations add InitialCreate
+dotnet ef database update InitialCreate --connection "..."   # or insert the row by hand
+```
+easier when you can afford it: drop the database and let `database update` build it from scratch.
