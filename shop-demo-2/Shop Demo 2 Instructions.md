@@ -94,3 +94,97 @@ you have to point at the test project — plain `dotnet test` in this folder fin
 dotnet new sln -n shop-demo
 dotnet sln add shop-demo.csproj tests/ShopDemo.Tests
 ```
+8) Add a repository (Data/ProductRepository.cs). The interface is the point — it's the seam between the service layer and EF, so tests can swap the database for a mock.
+```csharp
+public interface IProductRepository
+{
+    Task<List<Product>> GetAllAsync();
+    Task<Product?> GetByIdAsync(int id);
+    Task AddAsync(Product product);
+}
+```
+the implementation is thin — EF does the work
+```csharp
+public class ProductRepository : IProductRepository
+{
+    private readonly AppDbContext _db;
+    public ProductRepository(AppDbContext db) => _db = db;
+
+    public Task<List<Product>> GetAllAsync() =>
+        _db.Products.OrderBy(p => p.Name).ToListAsync();
+
+    public async Task<Product?> GetByIdAsync(int id) =>
+        await _db.Products.FindAsync(id);
+
+    public async Task AddAsync(Product product)
+    {
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+    }
+}
+```
+9) Integration test the repository (tests/ShopDemo.Tests/ProductRepositoryTests.cs) — real SQLite in-memory like step 5, so the EF mapping and SQL actually get exercised. Don't mock here; a mocked repository test would only prove the mock works.
+```csharp
+[Fact]
+public async Task AddAsync_ThenGetById_RoundTrips()
+{
+    var product = new Product { Name = "Wireless Mouse", Price = 24.99m, StockQty = 120 };
+
+    await _repository.AddAsync(product);
+    var loaded = await _repository.GetByIdAsync(product.Id);
+
+    Assert.Equal("Wireless Mouse", loaded!.Name);
+}
+```
+10) Add a service (Services/ProductService.cs). Business rules live here — not in pages, not in the repository. It only knows the interface.
+```csharp
+public class ProductService
+{
+    private readonly IProductRepository _repository;
+    public ProductService(IProductRepository repository) => _repository = repository;
+
+    public Task<List<Product>> GetCatalogueAsync() => _repository.GetAllAsync();
+
+    public async Task AddProductAsync(Product product)
+    {
+        if (string.IsNullOrWhiteSpace(product.Name))
+            throw new ArgumentException("Product name is required.", nameof(product));
+        if (product.Price <= 0)
+            throw new ArgumentOutOfRangeException(nameof(product), "Price must be greater than zero.");
+
+        await _repository.AddAsync(product);
+    }
+}
+```
+11) Now the tests that mock out the database. Install Moq in the test project:
+```bash
+dotnet add tests/ShopDemo.Tests package Moq
+```
+12) Unit test the service (tests/ShopDemo.Tests/ProductServiceTests.cs) — no EF, no SQLite, no I/O. The mock plays the repository; Verify proves the service called (or didn't call) it.
+```csharp
+private readonly Mock<IProductRepository> _repository = new();
+
+[Fact]
+public async Task AddProductAsync_ValidProduct_IsSaved()
+{
+    await _service.AddProductAsync(new Product { Name = "Wireless Mouse", Price = 24.99m });
+
+    _repository.Verify(r => r.AddAsync(It.IsAny<Product>()), Times.Once);
+}
+
+[Theory]
+[InlineData(0)]
+[InlineData(-5)]
+public async Task AddProductAsync_NonPositivePrice_ThrowsAndNeverHitsTheDatabase(decimal price)
+{
+    await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+        () => _service.AddProductAsync(new Product { Name = "Mouse", Price = price }));
+
+    _repository.Verify(r => r.AddAsync(It.IsAny<Product>()), Times.Never);
+}
+```
+the split: repository tests prove the SQL works (integration, slower, few), service tests prove the rules work (unit, instant, many). Don't test the same thing in both places.
+13) run the tests
+```bash
+dotnet test tests/ShopDemo.Tests
+```
