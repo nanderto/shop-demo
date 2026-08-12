@@ -1,0 +1,105 @@
+@model ShopDemo.Models.ProfileForm
+@{
+    ViewData["Title"] = "Checkout — your details";
+    var cart = (ShopDemo.Models.Cart)ViewBag.Cart;
+}
+
+<h1>Checkout</h1>
+<p class="text-muted">Step 1 of 2 — your details &amp; billing address</p>
+
+<div class="row">
+    <div class="col-lg-7">
+        <form method="post" asp-controller="Cart" asp-action="Checkout">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <h4>Your details</h4>
+            <div class="mb-3">
+                <label asp-for="Name" class="form-label"></label>
+                <input asp-for="Name" class="form-control" />
+                <span asp-validation-for="Name" class="text-danger"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+
+            <h4>Billing address</h4>
+            <div class="mb-3">
+                <select asp-for="BillingAddressId" class="form-select" data-toggles="new-billing">
+                    <option value="0">Add a new address…</option>
+                    @foreach (var a in Model.SavedAddresses)
+                    {
+                        <option value="@a.Id">@a (@a.Type)</option>
+                    }
+                </select>
+                <span asp-validation-for="BillingAddressId" class="text-danger"></span>
+            </div>
+            <div id="new-billing" class="border rounded p-3 mb-3">
+                <div class="mb-2">
+                    <label asp-for="NewBillingAddress.Line1" class="form-label">Line 1</label>
+                    <input asp-for="NewBillingAddress.Line1" class="form-control" />
+                    <span asp-validation-for="NewBillingAddress.Line1" class="text-danger"></span>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="NewBillingAddress.Line2" class="form-label">Line 2</label>
+                    <input asp-for="NewBillingAddress.Line2" class="form-control" />
+                </div>
+                <div class="row">
+                    <div class="col-5 mb-2">
+                        <label asp-for="NewBillingAddress.City" class="form-label">City</label>
+                        <input asp-for="NewBillingAddress.City" class="form-control" />
+                        <span asp-validation-for="NewBillingAddress.City" class="text-danger"></span>
+                    </div>
+                    <div class="col-3 mb-2">
+                        <label asp-for="NewBillingAddress.Postcode" class="form-label">Postcode</label>
+                        <input asp-for="NewBillingAddress.Postcode" class="form-control" />
+                        <span asp-validation-for="NewBillingAddress.Postcode" class="text-danger"></span>
+                    </div>
+                    <div class="col-4 mb-2">
+                        <label asp-for="NewBillingAddress.Country" class="form-label">Country</label>
+                        <input asp-for="NewBillingAddress.Country" class="form-control" />
+                        <span asp-validation-for="NewBillingAddress.Country" class="text-danger"></span>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Continue to delivery</button>
+            <a asp-controller="Cart" asp-action="Index" class="btn btn-link">Back to cart</a>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        <h4>Order summary</h4>
+        <table class="table table-sm">
+            <tbody>
+                @foreach (var item in cart.Items)
+                {
+                    <tr>
+                        <td>@item.Name &times; @item.Quantity</td>
+                        <td class="text-end">@item.LineTotal.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th>Total</th>
+                    <th class="text-end">@cart.Total.ToString("C")</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="/Pages/Shared/_ValidationScriptsPartial.cshtml" />
+    <script>
+        // Show the new-address fields only when "Add a new address" is picked.
+        document.querySelectorAll('select[data-toggles]').forEach(select => {
+            const fields = document.getElementById(select.dataset.toggles);
+            const update = () => fields.style.display = select.value === '0' ? '' : 'none';
+            select.addEventListener('change', update);
+            update();
+        });
+    </script>
+}

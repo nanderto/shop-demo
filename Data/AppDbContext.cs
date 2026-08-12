@@ -32,6 +32,7 @@ namespace ShopDemo.Data
             b.Entity<Customer>().OwnsMany(c => c.Addresses, a =>
             {
                 a.ToTable("CustomerAddresses");
+                a.HasKey(x => x.Id);   // own id so checkout can reference a saved address
                 a.Property(x => x.Type).HasConversion<string>();   // "Delivery"/"Billing" in the db, not 0/1
             });
 

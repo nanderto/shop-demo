@@ -1,0 +1,123 @@
+@model ShopDemo.Models.DeliveryForm
+@{
+    ViewData["Title"] = "Checkout — delivery & payment";
+    var cart = (ShopDemo.Models.Cart)ViewBag.Cart;
+    var billing = (ShopDemo.Models.Address)ViewBag.Billing;
+}
+
+<h1>Checkout</h1>
+<p class="text-muted">Step 2 of 2 — delivery address &amp; payment</p>
+
+<div class="row">
+    <div class="col-lg-7">
+        <form method="post" asp-controller="Cart" asp-action="Delivery">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <h4>Delivery address</h4>
+            <div class="mb-3">
+                <select asp-for="DeliveryAddressId" class="form-select" data-toggles="new-delivery">
+                    <option value="@ShopDemo.Models.DeliveryForm.SameAsBilling">Same as billing — @billing</option>
+                    <option value="0">Add a new address…</option>
+                    @foreach (var a in Model.SavedAddresses)
+                    {
+                        <option value="@a.Id">@a (@a.Type)</option>
+                    }
+                </select>
+                <span asp-validation-for="DeliveryAddressId" class="text-danger"></span>
+            </div>
+            <div id="new-delivery" class="border rounded p-3 mb-3">
+                <div class="mb-2">
+                    <label asp-for="NewDeliveryAddress.Line1" class="form-label">Line 1</label>
+                    <input asp-for="NewDeliveryAddress.Line1" class="form-control" />
+                    <span asp-validation-for="NewDeliveryAddress.Line1" class="text-danger"></span>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="NewDeliveryAddress.Line2" class="form-label">Line 2</label>
+                    <input asp-for="NewDeliveryAddress.Line2" class="form-control" />
+                </div>
+                <div class="row">
+                    <div class="col-5 mb-2">
+                        <label asp-for="NewDeliveryAddress.City" class="form-label">City</label>
+                        <input asp-for="NewDeliveryAddress.City" class="form-control" />
+                        <span asp-validation-for="NewDeliveryAddress.City" class="text-danger"></span>
+                    </div>
+                    <div class="col-3 mb-2">
+                        <label asp-for="NewDeliveryAddress.Postcode" class="form-label">Postcode</label>
+                        <input asp-for="NewDeliveryAddress.Postcode" class="form-control" />
+                        <span asp-validation-for="NewDeliveryAddress.Postcode" class="text-danger"></span>
+                    </div>
+                    <div class="col-4 mb-2">
+                        <label asp-for="NewDeliveryAddress.Country" class="form-label">Country</label>
+                        <input asp-for="NewDeliveryAddress.Country" class="form-control" />
+                        <span asp-validation-for="NewDeliveryAddress.Country" class="text-danger"></span>
+                    </div>
+                </div>
+            </div>
+
+            <h4>Payment</h4>
+            <p class="text-muted small">Demo only — card details are validated but never stored.</p>
+            <div class="mb-3">
+                <label asp-for="CardName" class="form-label"></label>
+                <input asp-for="CardName" class="form-control" />
+                <span asp-validation-for="CardName" class="text-danger"></span>
+            </div>
+            <div class="row">
+                <div class="col-6 mb-3">
+                    <label asp-for="CardNumber" class="form-label"></label>
+                    <input asp-for="CardNumber" class="form-control" autocomplete="off" />
+                    <span asp-validation-for="CardNumber" class="text-danger"></span>
+                </div>
+                <div class="col-3 mb-3">
+                    <label asp-for="CardExpiry" class="form-label"></label>
+                    <input asp-for="CardExpiry" class="form-control" placeholder="MM/YY" autocomplete="off" />
+                    <span asp-validation-for="CardExpiry" class="text-danger"></span>
+                </div>
+                <div class="col-3 mb-3">
+                    <label asp-for="CardCvv" class="form-label"></label>
+                    <input asp-for="CardCvv" class="form-control" autocomplete="off" />
+                    <span asp-validation-for="CardCvv" class="text-danger"></span>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Place order — @cart.Total.ToString("C")</button>
+            <a asp-controller="Cart" asp-action="Checkout" class="btn btn-link">Back to your details</a>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        <h4>Order summary</h4>
+        <table class="table table-sm">
+            <tbody>
+                @foreach (var item in cart.Items)
+                {
+                    <tr>
+                        <td>@item.Name &times; @item.Quantity</td>
+                        <td class="text-end">@item.LineTotal.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th>Total</th>
+                    <th class="text-end">@cart.Total.ToString("C")</th>
+                </tr>
+            </tfoot>
+        </table>
+
+        <h5>Billing address</h5>
+        <p class="text-muted">@billing</p>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="/Pages/Shared/_ValidationScriptsPartial.cshtml" />
+    <script>
+        // Show the new-address fields only when "Add a new address" is picked.
+        document.querySelectorAll('select[data-toggles]').forEach(select => {
+            const fields = document.getElementById(select.dataset.toggles);
+            const update = () => fields.style.display = select.value === '0' ? '' : 'none';
+            select.addEventListener('change', update);
+            update();
+        });
+    </script>
+}

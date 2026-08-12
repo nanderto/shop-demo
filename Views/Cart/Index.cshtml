@@ -48,6 +48,7 @@ else
     </table>
 
     <div class="d-flex gap-2">
+        <a asp-controller="Cart" asp-action="Checkout" class="btn btn-primary">Checkout</a>
         <a asp-page="/Products" class="btn btn-secondary">Continue shopping</a>
         <form method="post" asp-controller="Cart" asp-action="Clear">
             <button type="submit" class="btn btn-outline-danger">Clear cart</button>

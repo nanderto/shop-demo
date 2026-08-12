@@ -270,3 +270,63 @@ dotnet ef migrations add InitialCreate
 dotnet ef database update InitialCreate --connection "..."   # or insert the row by hand
 ```
 easier when you can afford it: drop the database and let `database update` build it from scratch.
+29) Give each saved address its own id so checkout can point at one. Still owned — just swap the composite key for a single one.
+```csharp
+a.HasKey(x => x.Id);   // own id so checkout can reference a saved address
+```
+30) Orders need to remember where they shipped and billed. Snapshot it as text at checkout — same rule as OrderLine.UnitPrice: editing your address book later must NOT rewrite where a past order went.
+```csharp
+public string DeliveryAddress { get; set; } = "";
+public string BillingAddress { get; set; } = "";
+```
+a ToString() on Address does the formatting once, and doubles as the dropdown label
+```csharp
+public override string ToString() =>
+    string.Join(", ", new[] { Line1, Line2, City, Postcode, Country }
+        .Where(s => !string.IsNullOrWhiteSpace(s)));
+```
+31) Checkout is a two-page wizard on the CartController. Page 1 (Checkout) = who you are + billing address. Page 2 (Checkout/Delivery) = delivery address + payment. One view model per page (Models/CheckoutForm.cs) — the address dropdown value does the talking:
+```csharp
+// -1 = same as billing, 0 = "add a new address", otherwise a saved address id
+public const int SameAsBilling = -1;
+```
+card fields are on the page 2 model with validation attributes, but they are never saved anywhere — demo, not a PCI environment.
+32) Page 1 POST finds or creates the customer by email, saves a new billing address into their address book, then parks the ids in session for page 2:
+```csharp
+await _db.SaveChangesAsync();   // now a brand-new address has an id
+HttpContext.Session.SetInt32("customerId", customer.Id);
+HttpContext.Session.SetInt32("checkoutBillingId", billing.Id);
+```
+page 2 GET reads them back — if they're missing you skipped a step, go to page 1
+```csharp
+if (customer is null || billing is null) return RedirectToAction(nameof(Checkout));
+```
+33) "Same as billing" on page 2 just reuses the billing address — no duplicate row saved. A new delivery address goes into the address book like billing did. Then the order gets built from the cart, both snapshots taken, cart cleared:
+```csharp
+var delivery = form.DeliveryAddressId == DeliveryForm.SameAsBilling
+    ? billing
+    : ResolveAddress(customer, form.DeliveryAddressId, form.NewDeliveryAddress, ...);
+```
+34) Two validation tricks worth knowing. A saved address was picked → the empty "new address" fields shouldn't fail Required, so drop them from ModelState:
+```csharp
+if (form.BillingAddressId != 0)
+    foreach (var key in ModelState.Keys.Where(k => k.StartsWith("NewBillingAddress")).ToList())
+        ModelState.Remove(key);
+```
+and the confirmation page only shows the order to the session that placed it — no auth yet, but no reading other people's orders either
+```csharp
+var order = await _db.Orders...
+    .FirstOrDefaultAsync(o => o.Id == id && o.CustomerId == customerId);
+```
+35) The new-address fields hide when a saved address is picked — a few lines of vanilla JS on the select, no library:
+```html
+<select asp-for="BillingAddressId" class="form-select" data-toggles="new-billing">
+```
+```javascript
+document.querySelectorAll('select[data-toggles]').forEach(select => {
+    const fields = document.getElementById(select.dataset.toggles);
+    const update = () => fields.style.display = select.value === '0' ? '' : 'none';
+    select.addEventListener('change', update);
+    update();
+});
+```

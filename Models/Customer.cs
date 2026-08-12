@@ -32,6 +32,8 @@ namespace ShopDemo.Models
     /// </summary>
     public class Address
     {
+        public int Id { get; set; }
+
         public AddressType Type { get; set; }
 
         [Required]
@@ -52,5 +54,9 @@ namespace ShopDemo.Models
         [Required]
         [StringLength(100)]
         public string Country { get; set; } = string.Empty;
+
+        public override string ToString() =>
+            string.Join(", ", new[] { Line1, Line2, City, Postcode, Country }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
     }
 }

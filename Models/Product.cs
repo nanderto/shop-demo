@@ -44,6 +44,11 @@ namespace ShopDemo.Models
         public int? CustomerId { get; set; }
         public Customer? Customer { get; set; }
 
+        // Snapshots taken at checkout — editing the address book later must not
+        // rewrite where past orders actually shipped/billed.
+        public string DeliveryAddress { get; set; } = "";
+        public string BillingAddress { get; set; } = "";
+
         public ICollection<OrderLine> Lines { get; set; } = new List<OrderLine>();
     }
 
