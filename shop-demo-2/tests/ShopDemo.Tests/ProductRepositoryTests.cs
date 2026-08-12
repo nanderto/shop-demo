@@ -64,4 +64,17 @@ public class ProductRepositoryTests : IDisposable
     {
         Assert.Null(await _repository.GetByIdAsync(999));
     }
+
+    [Fact]
+    public async Task UpdateAsync_PersistsChanges()
+    {
+        var product = new Product { Name = "Wireless Mouse", Price = 24.99m, StockQty = 120 };
+        await _repository.AddAsync(product);
+
+        product.StockQty = 117;
+        await _repository.UpdateAsync(product);
+
+        var loaded = await _repository.GetByIdAsync(product.Id);
+        Assert.Equal(117, loaded!.StockQty);
+    }
 }
