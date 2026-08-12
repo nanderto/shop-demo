@@ -330,3 +330,35 @@ document.querySelectorAll('select[data-toggles]').forEach(select => {
     update();
 });
 ```
+36) Unit test the checkout. The controller isn't a plain class like Cart, but it only needs two things faked: the DbContext and the session. For the db use SQLite in-memory — same provider as the app, so FK and key behaviour match production. Keep the connection open or the database vanishes.
+```csharp
+_connection = new SqliteConnection("DataSource=:memory:");
+_connection.Open();
+var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options;
+_db = new AppDbContext(options);
+_db.Database.EnsureCreated();
+```
+37) The session is just an interface — a dictionary-backed fake is ~15 lines, no mocking library.
+```csharp
+public class TestSession : ISession
+{
+    private readonly Dictionary<string, byte[]> _store = new();
+    public void Set(string key, byte[] value) => _store[key] = value;
+    public bool TryGetValue(string key, out byte[] value) => _store.TryGetValue(key, out value!);
+    // Clear/Remove/Keys/Load/Commit are one-liners too
+}
+```
+hang it on the controller and you can drive whole flows
+```csharp
+_controller = new CartController(_db)
+{
+    ControllerContext = new ControllerContext
+    {
+        HttpContext = new DefaultHttpContext { Session = new TestSession() }
+    }
+};
+```
+38) Test the flows, not the plumbing (tests/ShopDemo.Tests/CheckoutFlowTests.cs) — step 1 creates the customer + billing address, "same as billing" doesn't save a duplicate, someone else's saved address id is rejected, placing the order snapshots the cart lines and clears it, another session gets 404 on your confirmation. One gotcha: the controller normally relies on model binding to fill ModelState, so to test the "saved address skips new-address validation" trick you add the binding error yourself:
+```csharp
+_controller.ModelState.AddModelError("NewBillingAddress.Line1", "The Line1 field is required.");
+```
