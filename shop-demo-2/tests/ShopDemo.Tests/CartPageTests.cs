@@ -1,7 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
-using Moq;
-using ShopDemo.Data;
 using ShopDemo.Models;
 using ShopDemo.Pages;
 using ShopDemo.Services;
@@ -10,13 +7,12 @@ namespace ShopDemo.Tests;
 
 public class CartPageTests
 {
-    private readonly Mock<IProductRepository> _repository = new();
     private readonly TestSession _session = new();
     private readonly CartModel _page;
 
     public CartPageTests()
     {
-        _page = new CartModel(new ProductService(_repository.Object)).WithSession(_session);
+        _page = new CartModel().WithSession(_session);
     }
 
     private void PutCartInSession(int quantity = 2)
@@ -26,6 +22,7 @@ public class CartPageTests
         _session.SetObject("cart", cart);
     }
 
+    // Verifies: the page reads the cart out of the session and exposes it (totals included) for the view.
     [Fact]
     public void OnGet_ShowsTheSessionCart()
     {
@@ -36,37 +33,7 @@ public class CartPageTests
         Assert.Equal(49.98m, _page.Cart.Total);
     }
 
-    [Fact]
-    public async Task OnPostPlaceOrderAsync_Success_ChecksOutAndEmptiesTheCart()
-    {
-        PutCartInSession(quantity: 2);
-        _repository.Setup(r => r.GetByIdAsync(1))
-            .ReturnsAsync(new Product { Id = 1, Name = "Wireless Mouse", Price = 24.99m, StockQty = 5 });
-
-        var result = await _page.OnPostPlaceOrderAsync();
-
-        var redirect = Assert.IsType<RedirectToPageResult>(result);
-        Assert.Equal(true, redirect.RouteValues!["placed"]);
-        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.StockQty == 3)), Times.Once);
-        Assert.Empty(_session.GetObject<Cart>("cart")!.Items);
-    }
-
-    [Fact]
-    public async Task OnPostPlaceOrderAsync_NotEnoughStock_ShowsErrorAndKeepsTheCart()
-    {
-        PutCartInSession(quantity: 6);
-        _repository.Setup(r => r.GetByIdAsync(1))
-            .ReturnsAsync(new Product { Id = 1, Name = "Wireless Mouse", Price = 24.99m, StockQty = 5 });
-
-        var result = await _page.OnPostPlaceOrderAsync();
-
-        Assert.IsType<PageResult>(result);
-        Assert.Contains("Only 5", _page.Error);
-        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
-        // The shopper fixes the cart, not re-enters it — it must survive the failure.
-        Assert.Equal(6, Assert.Single(_session.GetObject<Cart>("cart")!.Items).Quantity);
-    }
-
+    // Verifies: remove mutates the session cart and saves it back — the change survives the redirect.
     [Fact]
     public void OnPostRemove_TakesTheLineOut()
     {
@@ -78,6 +45,7 @@ public class CartPageTests
         Assert.Empty(_session.GetObject<Cart>("cart")!.Items);
     }
 
+    // Verifies: clear replaces the session cart with an empty one.
     [Fact]
     public void OnPostClear_EmptiesTheCart()
     {

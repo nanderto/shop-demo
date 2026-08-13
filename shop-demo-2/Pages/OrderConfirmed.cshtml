@@ -1,0 +1,49 @@
+@page
+@model ShopDemo.Pages.OrderConfirmedModel
+@{
+    ViewData["Title"] = "Order confirmed";
+}
+
+<h1>Thanks, @Model.Order.CustomerName!</h1>
+<p class="lead">Order <strong>#@Model.Order.Id</strong> was placed on @Model.Order.OrderedAt.ToLocalTime().ToString("f").</p>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <h5>Delivery address</h5>
+        <p>@Model.Order.DeliveryAddress</p>
+    </div>
+    <div class="col-md-6">
+        <h5>Billing address</h5>
+        <p>@Model.Order.BillingAddress</p>
+    </div>
+</div>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Product</th>
+            <th class="text-end">Unit price</th>
+            <th class="text-end">Qty</th>
+            <th class="text-end">Line total</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var line in Model.Order.Lines)
+        {
+            <tr>
+                <td>@line.ProductName</td>
+                <td class="text-end">@line.UnitPrice.ToString("C")</td>
+                <td class="text-end">@line.Quantity</td>
+                <td class="text-end">@line.LineTotal.ToString("C")</td>
+            </tr>
+        }
+    </tbody>
+    <tfoot>
+        <tr>
+            <th colspan="3">Total</th>
+            <th class="text-end">@Model.Order.Total.ToString("C")</th>
+        </tr>
+    </tfoot>
+</table>
+
+<a asp-page="/Products" class="btn btn-primary">Keep shopping</a>

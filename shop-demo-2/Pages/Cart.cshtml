@@ -6,16 +6,6 @@
 
 <h1>Your cart</h1>
 
-@if (Model.OrderPlaced)
-{
-    <div class="alert alert-success" role="alert">Order placed — thanks!</div>
-}
-
-@if (Model.Error is not null)
-{
-    <div class="alert alert-warning" role="alert">@Model.Error</div>
-}
-
 @if (!Model.Cart.Items.Any())
 {
     <p>Your cart is empty.</p>
@@ -60,9 +50,7 @@ else
     </table>
 
     <div class="d-flex gap-2">
-        <form method="post" asp-page-handler="PlaceOrder">
-            <button type="submit" class="btn btn-primary">Place order — @Model.Cart.Total.ToString("C")</button>
-        </form>
+        <a asp-page="/Checkout" class="btn btn-primary">Checkout — @Model.Cart.Total.ToString("C")</a>
         <a asp-page="/Products" class="btn btn-secondary">Continue shopping</a>
         <form method="post" asp-page-handler="Clear">
             <button type="submit" class="btn btn-outline-danger">Clear cart</button>

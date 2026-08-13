@@ -1,0 +1,107 @@
+@page
+@model ShopDemo.Pages.CheckoutModel
+@{
+    ViewData["Title"] = "Checkout";
+}
+
+<h1>Checkout</h1>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+
+<div class="row">
+    <div class="col-lg-7">
+        <form method="post">
+            <h4>Your details</h4>
+            <div class="mb-3">
+                <label asp-for="Details.Name" class="form-label">Name</label>
+                <input asp-for="Details.Name" class="form-control" />
+            </div>
+            <div class="mb-3">
+                <label asp-for="Details.Email" class="form-label">Email</label>
+                <input asp-for="Details.Email" class="form-control" type="email" />
+            </div>
+
+            <h4>Delivery address</h4>
+            <div class="mb-2">
+                <label asp-for="Details.DeliveryAddress.Line1" class="form-label">Line 1</label>
+                <input asp-for="Details.DeliveryAddress.Line1" class="form-control" />
+            </div>
+            <div class="mb-2">
+                <label asp-for="Details.DeliveryAddress.Line2" class="form-label">Line 2</label>
+                <input asp-for="Details.DeliveryAddress.Line2" class="form-control" />
+            </div>
+            <div class="row mb-3">
+                <div class="col-5">
+                    <label asp-for="Details.DeliveryAddress.City" class="form-label">City</label>
+                    <input asp-for="Details.DeliveryAddress.City" class="form-control" />
+                </div>
+                <div class="col-3">
+                    <label asp-for="Details.DeliveryAddress.Postcode" class="form-label">Postcode</label>
+                    <input asp-for="Details.DeliveryAddress.Postcode" class="form-control" />
+                </div>
+                <div class="col-4">
+                    <label asp-for="Details.DeliveryAddress.Country" class="form-label">Country</label>
+                    <input asp-for="Details.DeliveryAddress.Country" class="form-control" />
+                </div>
+            </div>
+
+            <h4>Billing address</h4>
+            <div class="form-check mb-2">
+                <input asp-for="BillingSameAsDelivery" class="form-check-input"
+                       onchange="document.getElementById('billing-fields').style.display = this.checked ? 'none' : ''" />
+                <label asp-for="BillingSameAsDelivery" class="form-check-label">Same as delivery</label>
+            </div>
+            <div id="billing-fields" style="@(Model.BillingSameAsDelivery ? "display:none" : "")">
+                <div class="mb-2">
+                    <label asp-for="Details.BillingAddress.Line1" class="form-label">Line 1</label>
+                    <input asp-for="Details.BillingAddress.Line1" class="form-control" />
+                </div>
+                <div class="mb-2">
+                    <label asp-for="Details.BillingAddress.Line2" class="form-label">Line 2</label>
+                    <input asp-for="Details.BillingAddress.Line2" class="form-control" />
+                </div>
+                <div class="row mb-3">
+                    <div class="col-5">
+                        <label asp-for="Details.BillingAddress.City" class="form-label">City</label>
+                        <input asp-for="Details.BillingAddress.City" class="form-control" />
+                    </div>
+                    <div class="col-3">
+                        <label asp-for="Details.BillingAddress.Postcode" class="form-label">Postcode</label>
+                        <input asp-for="Details.BillingAddress.Postcode" class="form-control" />
+                    </div>
+                    <div class="col-4">
+                        <label asp-for="Details.BillingAddress.Country" class="form-label">Country</label>
+                        <input asp-for="Details.BillingAddress.Country" class="form-control" />
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary mt-2">Place order — @Model.Cart.Total.ToString("C")</button>
+            <a asp-page="/Cart" class="btn btn-link mt-2">Back to cart</a>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        <h4>Order summary</h4>
+        <table class="table table-sm">
+            <tbody>
+                @foreach (var item in Model.Cart.Items)
+                {
+                    <tr>
+                        <td>@item.Name &times; @item.Quantity</td>
+                        <td class="text-end">@item.LineTotal.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th>Total</th>
+                    <th class="text-end">@Model.Cart.Total.ToString("C")</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>

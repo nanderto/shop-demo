@@ -4,6 +4,7 @@ namespace ShopDemo.Tests;
 
 public class CartTests
 {
+    // Verifies: a first add creates one line with the product's details and a default quantity of 1.
     [Fact]
     public void AddItem_AddsNewLine()
     {
@@ -16,6 +17,7 @@ public class CartTests
         Assert.Equal(1, item.Quantity);
     }
 
+    // Verifies: re-adding the same product bumps the existing line's quantity — no duplicate rows in the cart.
     [Fact]
     public void AddItem_SameProductTwice_IncrementsQuantity()
     {
@@ -27,6 +29,7 @@ public class CartTests
         Assert.Equal(5, Assert.Single(cart.Items).Quantity);
     }
 
+    // Verifies: zero and negative quantities are rejected outright — a cart can never hold a nonsense line.
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -38,6 +41,7 @@ public class CartTests
             () => cart.AddItem(1, "Wireless Mouse", 24.99m, quantity));
     }
 
+    // Verifies: Total is price x quantity summed across every line, and TotalQuantity counts items not lines.
     [Fact]
     public void Totals_ComputeAcrossLines()
     {
@@ -49,6 +53,7 @@ public class CartTests
         Assert.Equal(3, cart.TotalQuantity);
     }
 
+    // Verifies: removing takes out only the matching product's line — the rest of the cart is untouched.
     [Fact]
     public void RemoveItem_RemovesMatchingLine()
     {
@@ -61,6 +66,7 @@ public class CartTests
         Assert.Equal(2, Assert.Single(cart.Items).ProductId);
     }
 
+    // Verifies: clearing leaves a genuinely empty cart — no items and a zero total, ready for reuse.
     [Fact]
     public void Clear_EmptiesCart()
     {
