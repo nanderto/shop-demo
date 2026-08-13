@@ -121,4 +121,62 @@ public class ProductServiceTests
 
         _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
     }
+
+    // ---- CheckoutAsync: the whole cart, all-or-nothing ----
+
+    [Fact]
+    public async Task CheckoutAsync_AllLinesInStock_DecrementsEachOnce()
+    {
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+        _repository.Setup(r => r.GetByIdAsync(2))
+            .ReturnsAsync(new Product { Id = 2, Name = "USB-C Cable", Price = 9.99m, StockQty = 10 });
+
+        var cart = new Cart();
+        cart.AddItem(1, "Wireless Mouse", 24.99m, 3);
+        cart.AddItem(2, "USB-C Cable", 9.99m, 4);
+
+        await _service.CheckoutAsync(cart);
+
+        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.Id == 1 && p.StockQty == 2)), Times.Once);
+        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.Id == 2 && p.StockQty == 6)), Times.Once);
+    }
+
+    [Fact]
+    public async Task CheckoutAsync_OneLineShort_ThrowsAndWritesNothing()
+    {
+        // First line is fine — the shortage is on the LAST line. All-or-nothing
+        // means even the in-stock first line must not have been written.
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+        _repository.Setup(r => r.GetByIdAsync(2))
+            .ReturnsAsync(new Product { Id = 2, Name = "USB-C Cable", Price = 9.99m, StockQty = 1 });
+
+        var cart = new Cart();
+        cart.AddItem(1, "Wireless Mouse", 24.99m, 3);
+        cart.AddItem(2, "USB-C Cable", 9.99m, 4);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(cart));
+
+        Assert.Contains("Only 1", ex.Message);
+        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CheckoutAsync_ProductGone_ThrowsAndWritesNothing()
+    {
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync((Product?)null);
+
+        var cart = new Cart();
+        cart.AddItem(1, "Wireless Mouse", 24.99m);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(cart));
+
+        Assert.Contains("no longer available", ex.Message);
+        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CheckoutAsync_EmptyCart_Throws()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(new Cart()));
+    }
 }

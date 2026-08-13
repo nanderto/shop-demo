@@ -55,5 +55,40 @@ namespace ShopDemo.Services
             product.StockQty -= quantity;
             await _repository.UpdateAsync(product);
         }
+
+        /// <summary>
+        /// Places the whole cart as one order — all-or-nothing. Every line is
+        /// checked before anything is written, so a shortage on the last line
+        /// can't leave the first lines already sold.
+        /// </summary>
+        public async Task CheckoutAsync(Cart cart)
+        {
+            if (!cart.Items.Any())
+            {
+                throw new InvalidOperationException("The cart is empty.");
+            }
+
+            var lines = new List<(Product Product, int Quantity)>();
+            foreach (var item in cart.Items)
+            {
+                var product = await _repository.GetByIdAsync(item.ProductId)
+                    ?? throw new InvalidOperationException($"'{item.Name}' is no longer available.");
+
+                if (product.StockQty < item.Quantity)
+                {
+                    throw new InvalidOperationException(
+                        $"Only {product.StockQty} of '{product.Name}' left.");
+                }
+
+                lines.Add((product, item.Quantity));
+            }
+
+            // Every line checked — now it's safe to write.
+            foreach (var (product, quantity) in lines)
+            {
+                product.StockQty -= quantity;
+                await _repository.UpdateAsync(product);
+            }
+        }
     }
 }
