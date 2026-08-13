@@ -23,20 +23,25 @@ public class ProductsModel : PageModel
         Products = await _service.GetCatalogueAsync();
     }
 
-    public async Task<IActionResult> OnPostBuyAsync(int id, int quantity)
+    /// <summary>Add and continue shopping — stock isn't touched until checkout.</summary>
+    public async Task<IActionResult> OnPostAddAsync(int id, int quantity)
     {
-        try
+        var product = await _service.GetProductAsync(id);
+        if (product is null)
         {
-            await _service.PurchaseAsync(id, quantity);
+            return NotFound();
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException)
+
+        if (quantity <= 0)
         {
-            // The service already decided why the purchase can't happen;
-            // the page's only job is to show that reason next to the catalogue.
-            Error = ex.Message;
+            Error = "Quantity must be greater than zero.";
             Products = await _service.GetCatalogueAsync();
             return Page();
         }
+
+        var cart = HttpContext.Session.GetObject<Cart>("cart") ?? new Cart();
+        cart.AddItem(product.Id, product.Name, product.Price, quantity);
+        HttpContext.Session.SetObject("cart", cart);
 
         return RedirectToPage();
     }

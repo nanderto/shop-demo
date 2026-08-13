@@ -303,3 +303,93 @@ using (var scope = app.Services.CreateScope())
 ```bash
 dotnet run
 ```
+19) Add a cart. Buying straight off the catalogue was fine for proving the rule; real shoppers collect first, pay once. The flow: "Add to cart" keeps you on the products page (add and continue shopping), a Cart nav link shows the basket, and stock isn't touched until the order is placed. The cart itself is a plain class (Models/Cart.cs) — no web, session, or database dependency, so it unit tests directly. Same shape as round one: AddItem bumps the quantity when the product's already in there, prices are snapshots taken at add time, RemoveItem/Clear/Total/TotalQuantity. Write CartTests first — they're the easy kind, no mocks, no fixture.
+20) The cart lives in the session. Session stores bytes, so a tiny extension pair does JSON in and out (Services/SessionExtensions.cs):
+```csharp
+public static void SetObject<T>(this ISession session, string key, T value) =>
+    session.SetString(key, JsonSerializer.Serialize(value));
+
+public static T? GetObject<T>(this ISession session, string key)
+{
+    var json = session.GetString(key);
+    return json is null ? default : JsonSerializer.Deserialize<T>(json);
+}
+```
+turn sessions on in Program.cs:
+```csharp
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession();
+...
+app.UseSession();   // after UseRouting, before the endpoints
+```
+21) Checkout is a service rule, and a stricter one than PurchaseAsync: the whole cart is all-or-nothing. Check every line BEFORE writing anything — otherwise a shortage on the last line leaves the first lines already sold. The test that proves it puts the shortage on the LAST line and demands zero writes:
+```csharp
+[Fact]
+public async Task CheckoutAsync_OneLineShort_ThrowsAndWritesNothing()
+{
+    _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));          // fine
+    _repository.Setup(r => r.GetByIdAsync(2))
+        .ReturnsAsync(new Product { Id = 2, Name = "USB-C Cable", StockQty = 1 });    // short
+
+    var cart = new Cart();
+    cart.AddItem(1, "Wireless Mouse", 24.99m, 3);
+    cart.AddItem(2, "USB-C Cable", 9.99m, 4);
+
+    await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(cart));
+
+    _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);   // not even the fine line
+}
+```
+the implementation is two loops with the throw in between:
+```csharp
+public async Task CheckoutAsync(Cart cart)
+{
+    if (!cart.Items.Any())
+        throw new InvalidOperationException("The cart is empty.");
+
+    var lines = new List<(Product Product, int Quantity)>();
+    foreach (var item in cart.Items)
+    {
+        var product = await _repository.GetByIdAsync(item.ProductId)
+            ?? throw new InvalidOperationException($"'{item.Name}' is no longer available.");
+        if (product.StockQty < item.Quantity)
+            throw new InvalidOperationException($"Only {product.StockQty} of '{product.Name}' left.");
+        lines.Add((product, item.Quantity));
+    }
+
+    // Every line checked — now it's safe to write.
+    foreach (var (product, quantity) in lines)
+    {
+        product.StockQty -= quantity;
+        await _repository.UpdateAsync(product);
+    }
+}
+```
+22) Repoint the products page: OnPostBuy becomes OnPostAdd — look the product up, snapshot it into the session cart, redirect back to the catalogue. No stock check here; adding is not buying, the rule fires at checkout.
+```csharp
+var cart = HttpContext.Session.GetObject<Cart>("cart") ?? new Cart();
+cart.AddItem(product.Id, product.Name, product.Price, quantity);
+HttpContext.Session.SetObject("cart", cart);
+return RedirectToPage();   // add and continue shopping
+```
+23) The cart page (Pages/Cart.cshtml + .cs): the table with line totals, Remove per row, Clear, and Place order which calls CheckoutAsync. On failure the page shows the service's message and the cart SURVIVES — the shopper fixes it, not re-enters it. On success, empty cart and redirect with a flag for the banner:
+```csharp
+catch (InvalidOperationException ex)
+{
+    Error = ex.Message;
+    Cart = cart;          // keep it — they'll remove the problem line
+    return Page();
+}
+
+SaveCart(new Cart());
+return RedirectToPage(new { placed = true });
+```
+add a Cart link to the nav in _Layout.cshtml.
+24) Testing pages that use session: ISession is just an interface, so the same dictionary-backed fake from round one works, hung on the page via PageContext:
+```csharp
+page.PageContext = new PageContext
+{
+    HttpContext = new DefaultHttpContext { Session = session }
+};
+```
+the tests worth having: adding puts the item in the session cart and never touches stock, adding the same product bumps the quantity, place-order success empties the cart, place-order failure keeps it, remove/clear do what they say.
