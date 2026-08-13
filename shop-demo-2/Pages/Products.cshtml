@@ -1,0 +1,42 @@
+@page
+@model ShopDemo.Pages.ProductsModel
+@{
+    ViewData["Title"] = "Products";
+}
+
+<h1>Products</h1>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Stock</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var product in Model.Products)
+        {
+            <tr>
+                <td>@product.Name</td>
+                <td>@product.Price.ToString("C")</td>
+                <td>@(product.StockQty > 0 ? product.StockQty.ToString() : "Sold out")</td>
+                <td>
+                    <form method="post" asp-page-handler="Buy" class="d-flex gap-2">
+                        <input type="hidden" name="id" value="@product.Id" />
+                        <input type="number" name="quantity" value="1" min="1" max="@product.StockQty"
+                               class="form-control form-control-sm" style="width: 5rem" />
+                        <button type="submit" class="btn btn-sm btn-primary"
+                                disabled="@(product.StockQty == 0)">Buy</button>
+                    </form>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

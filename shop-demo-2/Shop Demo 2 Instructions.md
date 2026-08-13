@@ -228,3 +228,78 @@ public async Task PurchaseAsync(int productId, int quantity)
 }
 ```
 worth knowing: read → check → write is a race when two shoppers grab the last unit at the same moment. Fine for now — the fix (optimistic concurrency with a row version) is a later step, and it's only possible to bolt on cleanly because the logic lives in one method.
+
+16) Time to put the shop on screen. Test first, same as everything else — a page model is just a class, so it unit tests like one (tests/ShopDemo.Tests/ProductsPageTests.cs). The page gets the real service over the mocked repository: the page's job is gluing to the rules, and these tests prove the glue without a database.
+```csharp
+[Fact]
+public async Task OnPostBuyAsync_NotEnoughStock_ShowsTheErrorAndTheCatalogue()
+{
+    _repository.Setup(r => r.GetByIdAsync(1))
+        .ReturnsAsync(new Product { Id = 1, Name = "Wireless Mouse", Price = 24.99m, StockQty = 5 });
+    _repository.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Product>());
+
+    var result = await _page.OnPostBuyAsync(1, 6);
+
+    Assert.IsType<PageResult>(result);
+    Assert.Contains("Only 5", _page.Error);
+    _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+}
+```
+Also cover: OnGetAsync shows the catalogue, and a successful buy redirects (post-redirect-get, so refresh doesn't re-buy). Note what the page model does NOT do: no stock check of its own. It calls PurchaseAsync, catches the service's refusal, and shows the message — the rule stays in one place.
+17) Make it pass. The page model (Pages/Products.cshtml.cs):
+```csharp
+public class ProductsModel : PageModel
+{
+    private readonly ProductService _service;
+    public ProductsModel(ProductService service) => _service = service;
+
+    public List<Product> Products { get; private set; } = new();
+    public string? Error { get; private set; }
+
+    public async Task OnGetAsync() => Products = await _service.GetCatalogueAsync();
+
+    public async Task<IActionResult> OnPostBuyAsync(int id, int quantity)
+    {
+        try
+        {
+            await _service.PurchaseAsync(id, quantity);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            Error = ex.Message;
+            Products = await _service.GetCatalogueAsync();
+            return Page();
+        }
+        return RedirectToPage();
+    }
+}
+```
+plus Pages/Products.cshtml — a table of products, each row a small `asp-page-handler="Buy"` form with a quantity input, and an alert div when Error is set. Add a nav link in _Layout.cshtml.
+18) Wire the real thing together in Program.cs — the same chain the tests fake, context → repository → service, plus a file database and seed data so there's something to sell:
+```csharp
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlite(builder.Configuration.GetConnectionString("Default") ?? "Data Source=shop.db"));
+builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<ProductService>();
+```
+and after `builder.Build()`:
+```csharp
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.EnsureCreated();
+    if (!db.Products.Any())
+    {
+        db.Products.AddRange(
+            new Product { Name = "Wireless Mouse", Price = 24.99m, StockQty = 120 },
+            new Product { Name = "Mechanical Keyboard", Price = 89.99m, StockQty = 45 },
+            new Product { Name = "USB-C Cable", Price = 9.99m, StockQty = 300 },
+            new Product { Name = "Laptop Stand", Price = 39.99m, StockQty = 2 });
+        db.SaveChanges();
+    }
+}
+```
+`dotnet run`, open /Products, and try to buy 3 laptop stands — the service says no, exactly like its test said it would. shop.db is already in .gitignore.
+```bash
+dotnet run
+```
