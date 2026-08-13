@@ -30,6 +30,8 @@ public class ProductTests : IDisposable
         _connection.Dispose();
     }
 
+    // Verifies: a Product survives a round trip through a real (in-memory SQLite) database —
+    // the EF mapping, the generated SQL, and the type conversions all actually work.
     [Fact]
     public async Task GetProduct_ReturnsWhatWasSaved()
     {

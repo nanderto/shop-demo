@@ -22,6 +22,7 @@ public class ProductsPageTests
         _page = new ProductsModel(new ProductService(_repository.Object)).WithSession(_session);
     }
 
+    // Verifies: the page asks the service for the catalogue and exposes it as-is for the view to render.
     [Fact]
     public async Task OnGetAsync_ShowsTheCatalogue()
     {
@@ -37,6 +38,8 @@ public class ProductsPageTests
         Assert.Equal("USB-C Cable", _page.Products[0].Name);
     }
 
+    // Verifies: "add to cart" writes to the session (with the add-time price snapshot), redirects back to the
+    // catalogue, and — crucially — never touches stock. Adding is not buying; the rule fires at checkout.
     [Fact]
     public async Task OnPostAddAsync_PutsTheItemInTheSessionCart_AndStaysShopping()
     {
@@ -54,6 +57,7 @@ public class ProductsPageTests
         _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
     }
 
+    // Verifies: the cart's bump-don't-duplicate behaviour survives the session round trip (JSON in and out).
     [Fact]
     public async Task OnPostAddAsync_SameProductAgain_BumpsTheQuantity()
     {
@@ -67,6 +71,7 @@ public class ProductsPageTests
         Assert.Equal(5, Assert.Single(cart!.Items).Quantity);
     }
 
+    // Verifies: a forged or stale product id gets a 404, not a phantom cart line.
     [Fact]
     public async Task OnPostAddAsync_UnknownProduct_NotFound()
     {

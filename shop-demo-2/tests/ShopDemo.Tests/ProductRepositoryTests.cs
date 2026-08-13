@@ -35,6 +35,7 @@ public class ProductRepositoryTests : IDisposable
         _connection.Dispose();
     }
 
+    // Verifies: AddAsync really persists and GetById really finds — the repository's SQL, not a mock of it.
     [Fact]
     public async Task AddAsync_ThenGetById_RoundTrips()
     {
@@ -48,6 +49,7 @@ public class ProductRepositoryTests : IDisposable
         Assert.Equal(24.99m, loaded.Price);
     }
 
+    // Verifies: the catalogue query's ORDER BY — sorting is the repository's one piece of query logic.
     [Fact]
     public async Task GetAllAsync_ReturnsProductsSortedByName()
     {
@@ -59,12 +61,14 @@ public class ProductRepositoryTests : IDisposable
         Assert.Equal(new[] { "Mechanical Keyboard", "USB-C Hub" }, all.Select(p => p.Name));
     }
 
+    // Verifies: a missing product comes back as null, not an exception — callers decide what missing means.
     [Fact]
     public async Task GetByIdAsync_UnknownId_ReturnsNull()
     {
         Assert.Null(await _repository.GetByIdAsync(999));
     }
 
+    // Verifies: a changed StockQty actually reaches the database — the write half of the purchase flow.
     [Fact]
     public async Task UpdateAsync_PersistsChanges()
     {

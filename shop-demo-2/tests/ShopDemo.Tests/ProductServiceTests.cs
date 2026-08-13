@@ -19,6 +19,7 @@ public class ProductServiceTests
         _service = new ProductService(_repository.Object);
     }
 
+    // Verifies: the catalogue is a straight pass-through — the service adds no filtering or reordering of its own.
     [Fact]
     public async Task GetCatalogueAsync_ReturnsWhatTheRepositoryReturns()
     {
@@ -30,6 +31,7 @@ public class ProductServiceTests
         Assert.Same(products, result);
     }
 
+    // Verifies: a valid product reaches the repository exactly once — the happy path writes, and only once.
     [Fact]
     public async Task AddProductAsync_ValidProduct_IsSaved()
     {
@@ -40,6 +42,7 @@ public class ProductServiceTests
         _repository.Verify(r => r.AddAsync(product), Times.Once);
     }
 
+    // Verifies: the name-required rule — and Times.Never proves the invalid product never reached storage.
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -52,6 +55,7 @@ public class ProductServiceTests
         _repository.Verify(r => r.AddAsync(It.IsAny<Product>()), Times.Never);
     }
 
+    // Verifies: the positive-price rule, same shape — refuse first, and never write what was refused.
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
@@ -69,6 +73,7 @@ public class ProductServiceTests
     private Product StockedMouse(int stockQty) =>
         new() { Id = 1, Name = "Wireless Mouse", Price = 24.99m, StockQty = stockQty };
 
+    // Verifies: the happy path — 5 in stock minus 3 bought means exactly 2 is what gets saved, exactly once.
     [Fact]
     public async Task PurchaseAsync_EnoughStock_DecrementsAndSaves()
     {
@@ -79,6 +84,7 @@ public class ProductServiceTests
         _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.StockQty == 2)), Times.Once);
     }
 
+    // Verifies: THE rule — overselling throws, and Times.Never proves an oversold state can never reach the db.
     [Fact]
     public async Task PurchaseAsync_NotEnoughStock_ThrowsAndNeverWrites()
     {
@@ -90,6 +96,7 @@ public class ProductServiceTests
         _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
     }
 
+    // Verifies: the boundary — buying exactly what's left is allowed and lands on zero, not refused as "not enough".
     [Fact]
     public async Task PurchaseAsync_ExactlyTheRemainingStock_SellsOut()
     {
@@ -100,6 +107,7 @@ public class ProductServiceTests
         _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.StockQty == 0)), Times.Once);
     }
 
+    // Verifies: buying a product that doesn't exist is refused before any write can happen.
     [Fact]
     public async Task PurchaseAsync_UnknownProduct_Throws()
     {
@@ -110,6 +118,7 @@ public class ProductServiceTests
         _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
     }
 
+    // Verifies: quantity zero or negative is rejected up front — a "purchase" can never add stock back.
     [Theory]
     [InlineData(0)]
     [InlineData(-2)]
@@ -122,61 +131,6 @@ public class ProductServiceTests
         _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
     }
 
-    // ---- CheckoutAsync: the whole cart, all-or-nothing ----
-
-    [Fact]
-    public async Task CheckoutAsync_AllLinesInStock_DecrementsEachOnce()
-    {
-        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
-        _repository.Setup(r => r.GetByIdAsync(2))
-            .ReturnsAsync(new Product { Id = 2, Name = "USB-C Cable", Price = 9.99m, StockQty = 10 });
-
-        var cart = new Cart();
-        cart.AddItem(1, "Wireless Mouse", 24.99m, 3);
-        cart.AddItem(2, "USB-C Cable", 9.99m, 4);
-
-        await _service.CheckoutAsync(cart);
-
-        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.Id == 1 && p.StockQty == 2)), Times.Once);
-        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.Id == 2 && p.StockQty == 6)), Times.Once);
-    }
-
-    [Fact]
-    public async Task CheckoutAsync_OneLineShort_ThrowsAndWritesNothing()
-    {
-        // First line is fine — the shortage is on the LAST line. All-or-nothing
-        // means even the in-stock first line must not have been written.
-        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
-        _repository.Setup(r => r.GetByIdAsync(2))
-            .ReturnsAsync(new Product { Id = 2, Name = "USB-C Cable", Price = 9.99m, StockQty = 1 });
-
-        var cart = new Cart();
-        cart.AddItem(1, "Wireless Mouse", 24.99m, 3);
-        cart.AddItem(2, "USB-C Cable", 9.99m, 4);
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(cart));
-
-        Assert.Contains("Only 1", ex.Message);
-        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task CheckoutAsync_ProductGone_ThrowsAndWritesNothing()
-    {
-        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync((Product?)null);
-
-        var cart = new Cart();
-        cart.AddItem(1, "Wireless Mouse", 24.99m);
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(cart));
-
-        Assert.Contains("no longer available", ex.Message);
-        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task CheckoutAsync_EmptyCart_Throws()
-    {
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckoutAsync(new Cart()));
-    }
+    // Checkout used to live here — it grew customer and order concerns and
+    // moved to OrderService (see OrderServiceTests). Product rules stay put.
 }
