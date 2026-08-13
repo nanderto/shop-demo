@@ -12,6 +12,7 @@ namespace ShopDemo.Data
         Task<List<Product>> GetAllAsync();
         Task<Product?> GetByIdAsync(int id);
         Task AddAsync(Product product);
+        Task UpdateAsync(Product product);
     }
 
     public class ProductRepository : IProductRepository
@@ -32,6 +33,12 @@ namespace ShopDemo.Data
         public async Task AddAsync(Product product)
         {
             _db.Products.Add(product);
+            await _db.SaveChangesAsync();
+        }
+
+        public async Task UpdateAsync(Product product)
+        {
+            _db.Products.Update(product);
             await _db.SaveChangesAsync();
         }
     }

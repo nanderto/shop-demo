@@ -63,4 +63,62 @@ public class ProductServiceTests
 
         _repository.Verify(r => r.AddAsync(It.IsAny<Product>()), Times.Never);
     }
+
+    // ---- PurchaseAsync: the "never oversell" rule ----
+
+    private Product StockedMouse(int stockQty) =>
+        new() { Id = 1, Name = "Wireless Mouse", Price = 24.99m, StockQty = stockQty };
+
+    [Fact]
+    public async Task PurchaseAsync_EnoughStock_DecrementsAndSaves()
+    {
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+
+        await _service.PurchaseAsync(1, 3);
+
+        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.StockQty == 2)), Times.Once);
+    }
+
+    [Fact]
+    public async Task PurchaseAsync_NotEnoughStock_ThrowsAndNeverWrites()
+    {
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.PurchaseAsync(1, 6));
+
+        Assert.Contains("Only 5", ex.Message);
+        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PurchaseAsync_ExactlyTheRemainingStock_SellsOut()
+    {
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+
+        await _service.PurchaseAsync(1, 5);
+
+        _repository.Verify(r => r.UpdateAsync(It.Is<Product>(p => p.StockQty == 0)), Times.Once);
+    }
+
+    [Fact]
+    public async Task PurchaseAsync_UnknownProduct_Throws()
+    {
+        _repository.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Product?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.PurchaseAsync(999, 1));
+
+        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public async Task PurchaseAsync_NonPositiveQuantity_ThrowsAndNeverWrites(int quantity)
+    {
+        _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _service.PurchaseAsync(1, quantity));
+
+        _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+    }
 }

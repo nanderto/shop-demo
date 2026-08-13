@@ -188,3 +188,43 @@ the split: repository tests prove the SQL works (integration, slower, few), serv
 ```bash
 dotnet test tests/ShopDemo.Tests
 ```
+14) Now a rule that shows why the service layer earns its keep: never oversell. Purchasing spans read → check → write, so it can't live in the repository (not a storage concern) and shouldn't live in a page (every other caller would need its own copy). Tests first — the interesting ones are the failures:
+```csharp
+[Fact]
+public async Task PurchaseAsync_NotEnoughStock_ThrowsAndNeverWrites()
+{
+    _repository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(StockedMouse(5));
+
+    await Assert.ThrowsAsync<InvalidOperationException>(() => _service.PurchaseAsync(1, 6));
+
+    _repository.Verify(r => r.UpdateAsync(It.IsAny<Product>()), Times.Never);
+}
+```
+Times.Never is the point — "an oversold state never reaches the database" is a guarantee an integration test can't state that directly. Also cover: enough stock decrements and saves once, buying exactly the remaining stock sells out to 0, unknown product throws, quantity <= 0 throws.
+15) Make them pass. UpdateAsync on the repository (plus one integration test that it persists):
+```csharp
+public async Task UpdateAsync(Product product)
+{
+    _db.Products.Update(product);
+    await _db.SaveChangesAsync();
+}
+```
+and the rule on the service:
+```csharp
+public async Task PurchaseAsync(int productId, int quantity)
+{
+    if (quantity <= 0)
+        throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be greater than zero.");
+
+    var product = await _repository.GetByIdAsync(productId)
+        ?? throw new InvalidOperationException("Product not found.");
+
+    // The business rule this layer exists for: never oversell.
+    if (product.StockQty < quantity)
+        throw new InvalidOperationException($"Only {product.StockQty} of '{product.Name}' left.");
+
+    product.StockQty -= quantity;
+    await _repository.UpdateAsync(product);
+}
+```
+worth knowing: read → check → write is a race when two shoppers grab the last unit at the same moment. Fine for now — the fix (optimistic concurrency with a row version) is a later step, and it's only possible to bolt on cleanly because the logic lives in one method.

@@ -34,5 +34,26 @@ namespace ShopDemo.Services
 
             await _repository.AddAsync(product);
         }
+
+        public async Task PurchaseAsync(int productId, int quantity)
+        {
+            if (quantity <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be greater than zero.");
+            }
+
+            var product = await _repository.GetByIdAsync(productId)
+                ?? throw new InvalidOperationException("Product not found.");
+
+            // The business rule this layer exists for: never oversell.
+            if (product.StockQty < quantity)
+            {
+                throw new InvalidOperationException(
+                    $"Only {product.StockQty} of '{product.Name}' left.");
+            }
+
+            product.StockQty -= quantity;
+            await _repository.UpdateAsync(product);
+        }
     }
 }
